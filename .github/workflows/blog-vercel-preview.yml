@@ -1,0 +1,175 @@
+name: Blog preview verification
+on:
+  workflow_run:
+    workflows: ['Blog quality checks']
+    types: [completed]
+    branches: ['blog/**']
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: 'Open Blog PR number'
+        required: true
+        type: string
+      head_sha:
+        description: 'Exact PR head SHA'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+  deployments: read
+  pull-requests: read
+  statuses: write
+jobs:
+  verify:
+    if: >-
+      github.repository == 'chenyuming616/pandacat-landing-page' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - name: Verify the exact Vercel preview, without executing PR code
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PREVIEW_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import base64, hmac, http.client, json, os, re, time
+          from urllib.parse import quote, urlencode, urlsplit
+
+          REPO = 'chenyuming616/pandacat-landing-page'
+          HOST = r'pandacat-landing-page-[a-z0-9]+-lias-projects-0cb21a17\.vercel\.app'
+          SHA = r'[0-9a-f]{40}'
+          BRANCH = r'blog/[a-z0-9][a-z0-9-]{0,120}'
+          ARTICLE = r'blog/([a-z0-9][a-z0-9-]{0,100})/index\.html'
+          LIMIT = 4 * 1024 * 1024
+
+          def need(ok, reason):
+              if not ok:
+                  raise SystemExit(reason)
+
+          def request(host, route, headers, method='GET', body=None):
+              # http.client does not follow redirects.
+              conn = http.client.HTTPSConnection(host, timeout=12)
+              try:
+                  conn.request(method, route, body=body, headers=headers)
+                  response = conn.getresponse()
+                  data = response.read(LIMIT + 1)
+                  need(len(data) <= LIMIT, 'Unexpected response size.')
+                  return response.status, response.getheader('Content-Type', ''), data
+              except (OSError, http.client.HTTPException):
+                  raise SystemExit('HTTPS request failed.')
+              finally:
+                  conn.close()
+
+          def api(route, method='GET', payload=None):
+              code, _, raw = request('api.github.com', '/repos/' + REPO + route,
+                  {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+                   'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json',
+                   'User-Agent': 'pandacat-blog-preview-check'},
+                  method, None if payload is None else json.dumps(payload))
+              need(code == (201 if method == 'POST' else 200), f'GitHub API returned HTTP {code}.')
+              return json.loads(raw)
+
+          with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as stream:
+              event = json.load(stream)
+          if os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch':
+              number, sha = event['inputs']['pull_request'], event['inputs']['head_sha']
+              need(re.fullmatch(r'[1-9][0-9]{0,8}', number) and re.fullmatch(SHA, sha),
+                   'Expected a numeric PR and full commit SHA.')
+              pr = api('/pulls/' + number)
+              params = urlencode({'event': 'pull_request', 'status': 'success', 'head_sha': sha})
+              runs = api('/actions/workflows/blog.yml/runs?' + params)['workflow_runs']
+              need(any(r['head_sha'] == sha and r['conclusion'] == 'success'
+                       and (r['head_repository'] or {}).get('full_name') == REPO
+                       and r['head_branch'] == pr['head']['ref'] for r in runs),
+                   'No successful Blog CI for this head.')
+          else:
+              run = event['workflow_run']
+              sha, branch = run['head_sha'], run['head_branch']
+              need(re.fullmatch(SHA, sha) and re.fullmatch(BRANCH, branch)
+                   and run['path'].split('@')[0] == '.github/workflows/blog.yml'
+                   and run['event'] == 'pull_request' and run['conclusion'] == 'success'
+                   and (run['head_repository'] or {}).get('full_name') == REPO,
+                   'Not a trusted Blog CI event.')
+              params = urlencode({'state': 'open', 'base': 'main',
+                                  'head': REPO.split('/')[0] + ':' + branch})
+              matched = [p for p in api('/pulls?' + params) if p['head']['sha'] == sha]
+              if not matched:
+                  print('No open PR for this head; skipping superseded run.')
+                  raise SystemExit(0)
+              need(len(matched) == 1, 'Ambiguous Blog PR.')
+              pr = api('/pulls/' + str(int(matched[0]['number'])))
+              number = str(int(pr['number']))
+
+          def current(p):
+              return (p['state'] == 'open' and p['head']['sha'] == sha
+                      and p['head']['repo']['full_name'] == REPO
+                      and re.fullmatch(BRANCH, p['head']['ref'])
+                      and p['base']['ref'] == 'main' and p['base']['repo']['full_name'] == REPO)
+
+          need(current(pr), 'PR no longer points to the expected same-repo Blog commit.')
+          files = api('/pulls/' + number + '/files?per_page=100')
+          need(pr['changed_files'] < 100 and len(files) == pr['changed_files'], 'Too many PR files.')
+          articles = [re.fullmatch(ARTICLE, f['filename']) for f in files if f['status'] == 'added']
+          slugs = [m[1] for m in articles if m]
+          need(len(slugs) == 1, 'Expected exactly one new rendered Blog article.')
+          slug = slugs[0]
+          image = 'assets/blog/' + slug + '/cover.webp'
+          index = 'blog/index.html'
+          need({image, index} <= {f['filename'] for f in files if f['status'] != 'removed'},
+               'Missing updated Blog list or cover.')
+
+          secret = os.environ.get('PREVIEW_SECRET', '')
+          need(len(secret) == 32 and all(32 < ord(c) < 127 for c in secret),
+               'Preview secret missing or unexpected format.')
+          host = None
+          for _ in range(24):
+              rows = api('/deployments?' + urlencode({'sha': sha, 'environment': 'Preview'}))
+              for d in rows:
+                  if d['sha'] != sha or d['environment'] != 'Preview' or d['creator']['login'] != 'vercel[bot]':
+                      continue
+                  statuses = api('/deployments/' + str(int(d['id'])) + '/statuses')
+                  if not statuses:
+                      continue
+                  s = statuses[0]
+                  url = urlsplit(s.get('environment_url') or '')
+                  if (s['state'] == 'success' and s['creator']['login'] == 'vercel[bot]'
+                      and s['environment'] == 'Preview' and url.scheme == 'https'
+                      and re.fullmatch(HOST, url.netloc) and url.path in ('', '/')
+                      and not url.query and not url.fragment):
+                      host = url.netloc
+                      break
+              if host:
+                  break
+              time.sleep(8)
+          need(bool(host), 'No trusted READY Preview for this exact PR head.')
+
+          route = '/blog/' + slug + '/'
+          for filename, target, mime in [('blog/' + slug + '/index.html', route, 'text/html'),
+                                         (index, '/blog/', 'text/html'), (image, '/' + image, 'image/webp')]:
+              blob = api('/contents/' + quote(filename) + '?' + urlencode({'ref': sha}))
+              need(blob['type'] == 'file' and blob['encoding'] == 'base64', 'Expected a Git file.')
+              expected = base64.b64decode(''.join(blob['content'].split()), validate=True)
+              if filename == index:
+                  need(('href="' + route + '"').encode() in expected, 'Missing new article link in Blog.')
+              if filename == image:
+                  need(expected[:4] == b'RIFF' and expected[8:12] == b'WEBP', 'Invalid cover source.')
+              code, kind, actual = request(host, target, {'x-vercel-protection-bypass': secret,
+                                                           'Accept-Encoding': 'identity'})
+              need(code == 200 and kind.split(';')[0].strip().lower() == mime,
+                   f'Unexpected preview HTTP {code} or content type for {target}.')
+              need(hmac.compare_digest(expected, actual), 'Preview differs from exact commit: ' + target)
+              print('Verified ' + target)
+
+          need(current(api('/pulls/' + number)), 'PR head changed during verification.')
+          api('/statuses/' + sha, 'POST',
+              {'state': 'success', 'context': 'blog/vercel-preview',
+               'description': 'Preview matches article, Blog list and WebP at this SHA',
+               'target_url': 'https://github.com/' + REPO + '/actions/runs/' + str(int(os.environ['GITHUB_RUN_ID']))})
+          print('Recorded preview verification for PR #' + number + ' at ' + sha)
+          PY
