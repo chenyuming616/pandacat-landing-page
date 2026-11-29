@@ -1,7 +1,7 @@
 ---
 slug: cat-carrier-first-steps
 status: published
-publishedAt: '2026-11-28'
+publishedAt: '2026-11-29'
 title: 貓咪看到外出籠就躲？先從籠外放一小塊零食開始
 description: 貓咪不願靠近外出籠時，從牠能安心吃東西的距離開始，再分次練習靠近、進入與短暫關門。
 category: 貓咪用品
@@ -36,4 +36,4 @@ coverAlt: 橘白貓靠近放在地上的開門外出籠，籠外有一小塊零�
 ## 參考資料
 
 - [Connecticut Humane Society：Carrier Training Cats](https://cthumane.org/pet-care-resources/carrier-training-cats/)：說明讓外出籠成為日常環境、分階段練習與害怕時退回上一步。
-- [2022 貓友善獸醫互動指引](https://pmc.ncbi.nlm.nih.gov/articles/PMC10845437/)：說明以正向增強，練習讓貓自願進入外出籠。本文的距離與每次只改一項，是協助家庭操作的整理，非保證效果的實驗。
+- [2022 貓友善獸醫互動指引](https://catvets.com/resource/aafp-isfm-cat-friendly-veterinary-interaction-guidelines/)：說明以正向增強，練習讓貓自願進入外出籠。本文的距離與每次只改一項，是協助家庭操作的整理，非保證效果的實驗。
