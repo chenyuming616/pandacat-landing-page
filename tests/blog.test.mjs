@@ -449,3 +449,24 @@ test('desktop and mobile menus both link to the canonical Blog list in staging',
   }
   assert.match(html, /aria-controls="mobileNav"/u);
 });
+
+test('wording lint rejects both forbidden pronouns in Markdown, metadata and decoded HTML', (t) => {
+  const f = fixture(t);
+  const doc = ['content', 'blog', draft + '.md'];
+  f.article(draft, 'draft', { body: '先讓牠靠近。' });
+  assert.match(cli(f, 'lint-content', [], false), /fixture-private-draft\.md 正文.*不使用「牠」/u);
+  assert.match(cli(f, 'preview', [draft, f.path('..', 'wording-preview')], false), /不使用「牠」/u);
+  assert.equal(existsSync(f.path('..', 'wording-preview')), false);
+  f.article(draft, 'draft', { body: '看&#x5b83;會不會滑。' });
+  assert.match(cli(f, 'check', [], false), /fixture-private-draft\.md 正文.*不使用「它」/u);
+  f.article(draft, 'draft', { body: '看抓板會不會滑。' });
+  f.write(f.read(...doc).replace('coverAlt: "示意封面"', 'coverAlt: "它的示意照"'), ...doc);
+  assert.match(cli(f, 'lint-content', [], false), /fixture-private-draft\.md coverAlt.*不使用「它」/u);
+  f.article(draft, 'draft', { body: '先讓毛孩靠近，看抓板會不會滑。' });
+  const legacy = articlePath('choose-cat-litter');
+  const page = f.read(...legacy);
+  f.write(page.replace('</main>', '<p title="&#x7260;">測試</p></main>'), ...legacy);
+  assert.match(cli(f, 'stage', [], false), /choose-cat-litter\/index\.html:\d+ title.*不使用「牠」/u);
+  f.write(page.replace('</main>', '<!-- 牠 --><script>const sample = "它";</script><p data-note="牠">毛孩</p></main>'), ...legacy);
+  assert.match(cli(f, 'lint-content'), /wording lint passed/u);
+});
