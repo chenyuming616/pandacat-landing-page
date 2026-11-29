@@ -115,14 +115,17 @@ jobs:
           need(current(pr), 'PR no longer points to the expected same-repo Blog commit.')
           files = api('/pulls/' + number + '/files?per_page=100')
           need(pr['changed_files'] < 100 and len(files) == pr['changed_files'], 'Too many PR files.')
-          articles = [re.fullmatch(ARTICLE, f['filename']) for f in files if f['status'] == 'added']
-          slugs = [m[1] for m in articles if m]
-          need(len(slugs) == 1, 'Expected exactly one new rendered Blog article.')
-          slug = slugs[0]
+          articles = [(re.fullmatch(ARTICLE, f['filename']), f['status']) for f in files
+                      if f['status'] in ('added', 'modified')]
+          matched_articles = [(m[1], state) for m, state in articles if m]
+          need(len(matched_articles) == 1, 'Expected exactly one new or updated rendered Blog article.')
+          slug, state = matched_articles[0]
           image = 'assets/blog/' + slug + '/cover.webp'
           index = 'blog/index.html'
-          need({image, index} <= {f['filename'] for f in files if f['status'] != 'removed'},
-               'Missing updated Blog list or cover.')
+          changed = {f['filename'] for f in files if f['status'] in ('added', 'modified')}
+          need('content/blog/' + slug + '.md' in changed, 'Missing matching article source change.')
+          if state == 'added':
+              need({image, index} <= changed, 'Missing new article cover or updated Blog list.')
 
           secret = os.environ.get('PREVIEW_SECRET', '')
           need(len(secret) == 32 and all(32 < ord(c) < 127 for c in secret),
