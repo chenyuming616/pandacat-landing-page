@@ -21,6 +21,10 @@ const legacy = new Map([
   }],
 ]);
 const pageSize = 10;
+const editorialTextFields = ['title', 'description', 'category', 'author', 'coverAlt'];
+const blogCopyAttributes = ['alt', 'title', 'aria-label'];
+const blogCopyMeta = new Set(['description', 'og:title', 'og:description', 'og:image:alt',
+  'twitter:title', 'twitter:description', 'twitter:image:alt']);
 const pagerStart = '<!-- pandacat:blog-pagination:start -->';
 const pagerEnd = '<!-- pandacat:blog-pagination:end -->';
 const stablePages = ['index.html', 'style.css', 'robots.txt', 'sitemap.xml', 'blog/index.html'];
@@ -189,6 +193,7 @@ function parsePost(filename) {
       post[key] = data[key].trim();
     }
   }
+  for (const key of editorialTextFields) checkWording(post[key], name + ' ' + key);
   for (const key of ['slug', 'title', 'description', 'status', 'category', 'author'])
     if (!post[key]) fail(name + ' is missing ' + key);
   if (!slugPattern.test(post.slug) || post.slug.length > 80 || filename !== post.slug + '.md' ||
@@ -348,7 +353,7 @@ function plan(posts) {
     if (existsSync(folder) && (!lstatSync(folder).isDirectory() || realpathSync(folder) !== folder))
       fail('Refusing to write to an unsafe article directory: ' + folder);
     try {
-      const body = markdown.render(post.markdown, { publishedSlugs });
+      const body = renderPostBody(post, { publishedSlugs });
       expected.set(name, renderArticle(post, body));
     } catch (error) {
       fail(post.slug + ': ' + error.message);
@@ -357,7 +362,7 @@ function plan(posts) {
   // Drafts are never written here; fail invalid image syntax early for all authoring states.
   for (const post of posts.filter((item) => item.status === 'draft')) {
     try {
-      markdown.render(post.markdown, { preview: true });
+      renderPostBody(post, { preview: true });
     } catch (error) {
       fail(post.slug + ': ' + error.message);
     }
@@ -403,6 +408,39 @@ function attr(node, name) { return node.attrs?.find((item) => item.name === name
 function classes(node) { return (attr(node, 'class') || '').split(/\s+/u); }
 function textContent(node) {
   return node.nodeName === '#text' ? node.value : (node.childNodes || []).map(textContent).join('');
+}
+
+function checkWording(value, label) {
+  const match = /[牠它]/u.exec(value || '');
+  if (match) fail(label + '：不使用「' + match[0] + '」。請依上下文改用貓咪、毛孩、具體品名，或省略主詞。');
+}
+
+function checkBlogWording(tree, name) {
+  function visit(node) {
+    if (['script', 'style', 'template'].includes(node.tagName)) return;
+    const place = node.sourceCodeLocation?.startLine;
+    const label = name + (place ? ':' + place : '');
+    if (node.nodeName === '#text') checkWording(node.value, label);
+    for (const key of blogCopyAttributes) checkWording(attr(node, key), label + ' ' + key);
+    if (node.tagName === 'meta' && blogCopyMeta.has(attr(node, 'name') || attr(node, 'property')))
+      checkWording(attr(node, 'content'), label + ' meta');
+    for (const child of node.childNodes || []) visit(child);
+  }
+  visit(tree);
+}
+
+function renderPostBody(post, options) {
+  const body = markdown.render(post.markdown, options);
+  checkBlogWording(parse(body), editorial + '/' + post.slug + '.md 正文');
+  return body;
+}
+
+function checkSourceWording() {
+  const html = readdirSync(pathFor(editorial), { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.html'))
+    .map((entry) => editorial + '/' + entry.name);
+  for (const name of [...existingArticleHtml, ...html])
+    checkBlogWording(parse(read(name), { sourceCodeLocationInfo: true }), name);
 }
 
 function shopeeRelTokens(node) {
@@ -457,7 +495,9 @@ function inspectPublic(published, pagination, overrides = new Map()) {
     ...published.map((post) => ['/blog/' + post.slug + '/', pageName(post.slug)]),
   ]);
   const pages = new Map([...routes].map(([route, name]) => {
-    const nodes = elementList(parse(overrides.get(name) ?? read(name)));
+    const tree = parse(overrides.get(name) ?? read(name), { sourceCodeLocationInfo: true });
+    if (route.startsWith('/blog/') && !route.endsWith('.html')) checkBlogWording(tree, name);
+    const nodes = elementList(tree);
     return [route, { name, nodes, ids: new Set(nodes.map((n) => attr(n, 'id')).filter(Boolean)) }];
   }));
   const resources = new Set(['/style.css', '/robots.txt', '/sitemap.xml']);
@@ -526,6 +566,8 @@ function inspectPublic(published, pagination, overrides = new Map()) {
         catch { fail(name + ' has malformed JSON-LD'); }
       }).find((item) => item && ['Article', 'BlogPosting'].includes(item['@type']));
       if (!article?.headline) fail(name + ' is missing valid Article or BlogPosting structured data');
+      for (const key of ['headline', 'description'])
+        if (typeof article[key] === 'string') checkWording(article[key], name + ' JSON-LD ' + key);
       const generated = published.find((post) => canonical(post.slug) === canonicalUrl);
       if (generated && (
         article['@type'] !== 'BlogPosting' || article.mainEntityOfPage?.['@id'] !== canonicalUrl ||
@@ -639,7 +681,7 @@ function preview(posts, slug, directory) {
   if (!existsSync(parent) || !lstatSync(parent).isDirectory() || realpathSync(parent) !== parent ||
       (existsSync(output) && (!lstatSync(output).isDirectory() || realpathSync(output) !== output || readdirSync(output).length)))
     fail('Preview output parent must be real; destination must be fresh or an empty real directory');
-  const body = markdown.render(post.markdown, { preview: true });
+  const body = renderPostBody(post, { preview: true });
   const assets = new Set(['assets/favicon.ico', 'assets/logo-header.png']);
   if (post.cover) assets.add(post.cover.slice(1));
   for (const match of body.matchAll(/(?:src|href)="\.\/(assets\/[^"?#]+)(?:[?#][^"]*)?"/g)) {
@@ -655,11 +697,15 @@ function preview(posts, slug, directory) {
 
 try {
   const [command, ...args] = process.argv.slice(2);
-  if (!['build', 'check', 'stage', 'preview'].includes(command) || (command === 'preview' ? args.length !== 2 : args.length !== 0))
-    fail('Usage: node scripts/blog.mjs build|check|stage OR preview <slug> <absolute-temp-directory>');
+  if (!['build', 'check', 'stage', 'preview', 'lint-content'].includes(command) || (command === 'preview' ? args.length !== 2 : args.length !== 0))
+    fail('Usage: node scripts/blog.mjs build|check|stage|lint-content OR preview <slug> <absolute-temp-directory>');
   verifyShopeeRegistry();
   const posts = loadPosts();
-  if (command === 'preview') preview(posts, ...args);
+  checkSourceWording();
+  if (command === 'lint-content') {
+    for (const post of posts) renderPostBody(post, { preview: true });
+    console.log('Blog wording lint passed.');
+  } else if (command === 'preview') preview(posts, ...args);
   else {
     const data = plan(posts);
     if (command === 'build') build(data);

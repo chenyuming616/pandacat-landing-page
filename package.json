@@ -11,7 +11,7 @@
     "blog:stage": "node scripts/blog.mjs stage",
     "blog:preview": "node scripts/blog.mjs preview",
     "blog:test": "node --test tests/blog.test.mjs",
-    "lint": "eslint \"scripts/**/*.mjs\" \"tests/**/*.mjs\" eslint.config.mjs --max-warnings 0"
+    "lint": "eslint \"scripts/**/*.mjs\" \"tests/**/*.mjs\" eslint.config.mjs --max-warnings 0 && node scripts/blog.mjs lint-content"
   },
   "dependencies": {
     "markdown-it": "15.0.3",
