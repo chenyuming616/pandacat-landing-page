@@ -1,6 +1,7 @@
 ---
 slug: cat-carrier-first-steps
 status: published
+productLink: basket-outside-3
 publishedAt: '2026-11-29'
 title: 貓咪看到外出籠就躲？先從籠外放一小塊零食開始
 description: 貓咪不願靠近外出籠時，先在願意吃零食的距離練起，再分次練習靠近、進入與短暫關門。

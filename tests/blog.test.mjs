@@ -32,6 +32,7 @@ function source(slug, status, options = {}) {
     'updatedAt: "2025-08-20"',
     'cover: ' + JSON.stringify(coverUrl),
     'coverAlt: "示意封面"',
+    ...(options.productDecision ?? ['noProductReason: 測試稿無商品推薦。']),
     '---',
     '',
     options.body ?? body,
@@ -166,11 +167,11 @@ test('Shopee registry renders exact tracked URLs and refuses unregistered links'
   const exact = 'https://shopee.tw/universal-link/product/40866222/3665445262?deep_and_web=1&smtt=9&utm_campaign=s40866222_ss_tw_webs_cat-litter-box&utm_content=cat-litter-box-102&utm_medium=seller&utm_source=website';
   const escaped = exact.replaceAll('&', '&amp;');
   const preview = join(f.parent, 'shopee-draft-preview');
-  f.article(draft, 'draft', { body: '[前往蝦皮](shopee:cat-litter-box-102)' });
+  f.article(draft, 'draft', { body: '[前往蝦皮](shopee:cat-litter-box-102)', productDecision: ['productLink: cat-litter-box-102'] });
   cli(f, 'preview', [draft, preview]);
   assert.ok(readFileSync(join(preview, 'index.html'), 'utf8').includes('href="' + escaped + '" data-shopee-link="cat-litter-box-102" target="_blank" rel="noopener noreferrer"'));
 
-  f.article(published, 'published', { body: '[前往蝦皮](' + exact + ')' });
+  f.article(published, 'published', { body: '[前往蝦皮](' + exact + ')', productDecision: ['productLink: cat-litter-box-102'] });
   cli(f, 'build');
   cli(f, 'check');
   assert.ok(f.read(...articlePath(published)).includes('href="' + escaped + '" data-shopee-link="cat-litter-box-102" target="_blank" rel="noopener noreferrer"'));
@@ -190,7 +191,7 @@ test('litter mat link emits the exact exported tracking URL without table artifa
   const f = fixture(t);
   const output = join(f.parent, 'litter-mat-preview');
   const exact = 'https://shopee.tw/universal-link/product/40866222/1690471591?deep_and_web=1&smtt=9&utm_campaign=s40866222_ss_tw_webs_shopee-website&utm_content=cat-litter-mat&utm_medium=seller&utm_source=website';
-  f.article(draft, 'draft', { body: '[雙層落砂墊](shopee:cat-litter-mat)' });
+  f.article(draft, 'draft', { body: '[雙層落砂墊](shopee:cat-litter-mat)', productDecision: ['productLink: cat-litter-mat'] });
   cli(f, 'preview', [draft, output]);
   const html = readFileSync(join(output, 'index.html'), 'utf8');
   assert.ok(html.includes('href="' + exact.replaceAll('&', '&amp;') + '" data-shopee-link="cat-litter-mat" target="_blank" rel="noopener noreferrer"'));
@@ -468,5 +469,30 @@ test('wording lint rejects both forbidden pronouns in Markdown, metadata and dec
   f.write(page.replace('</main>', '<p title="&#x7260;">測試</p></main>'), ...legacy);
   assert.match(cli(f, 'stage', [], false), /choose-cat-litter\/index\.html:\d+ title.*不使用「牠」/u);
   f.write(page.replace('</main>', '<!-- 牠 --><script>const sample = "它";</script><p data-note="牠">毛孩</p></main>'), ...legacy);
-  assert.match(cli(f, 'lint-content'), /wording lint passed/u);
+  assert.match(cli(f, 'lint-content'), /wording and product-link lint passed/u);
+});
+
+test('product-link lint requires a decision and the declared rendered product', (t) => {
+  const f = fixture(t);
+  const productDecision = ['productLink: cat-litter-mat'];
+  const matchingLink = '[胖大喵雙層落砂墊](shopee:cat-litter-mat)';
+  const unrelatedLink = '[胖大喵貓抓板](shopee:cat-scratcher)';
+
+  f.article(draft, 'draft', { productDecision: [] });
+  assert.match(cli(f, 'lint-content', [], false), /必須擇一填寫/u);
+
+  f.article(draft, 'draft', { productDecision, body: '[店鋪首頁](shopee:shopee-home)\n\n' + unrelatedLink });
+  assert.match(cli(f, 'lint-content', [], false), /正文缺少.*shopee:cat-litter-mat/u);
+
+  f.article(draft, 'draft', { productDecision, body: matchingLink });
+  cli(f, 'lint-content');
+
+  f.article(draft, 'draft', { body: matchingLink });
+  assert.match(cli(f, 'lint-content', [], false), /正文已有商品連結/u);
+
+  f.article(draft, 'draft', { productDecision: ['productLink: shopee-home'] });
+  assert.match(cli(f, 'lint-content', [], false), /店鋪首頁不能作為 productLink/u);
+
+  f.article(draft, 'draft');
+  cli(f, 'lint-content');
 });

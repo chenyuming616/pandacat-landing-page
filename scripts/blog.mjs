@@ -37,7 +37,7 @@ const unsafeUrlCharacters = /[\u0000-\u0020\u007f\\]/u;
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const assetPattern = /^\/assets\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.(?:avif|gif|ico|jpe?g|png|svg|webp|woff2?)$/i;
 const coverPattern = /^\/assets\/blog\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.(?:avif|gif|jpe?g|png|webp)$/i;
-const fields = new Set(['slug', 'title', 'description', 'status', 'publishedAt', 'updatedAt', 'category', 'author', 'authorUrl', 'cover', 'coverAlt']);
+const fields = new Set(['slug', 'title', 'description', 'status', 'publishedAt', 'updatedAt', 'category', 'author', 'authorUrl', 'cover', 'coverAlt', 'productLink', 'noProductReason']);
 let shopeeLinks;
 const pathFor = (name) => resolve(root, name);
 const fail = (message) => { throw new Error(message); };
@@ -196,6 +196,12 @@ function parsePost(filename) {
   for (const key of editorialTextFields) checkWording(post[key], name + ' ' + key);
   for (const key of ['slug', 'title', 'description', 'status', 'category', 'author'])
     if (!post[key]) fail(name + ' is missing ' + key);
+  if (Boolean(post.productLink) === Boolean(post.noProductReason))
+    fail(name + '：必須擇一填寫 productLink（商品代號）或 noProductReason（未放商品的具體原因）。');
+  if (post.productLink) {
+    if (post.productLink === 'shopee-home') fail(name + '：店鋪首頁不能作為 productLink。');
+    trackedShopee(post.productLink, name);
+  }
   if (!slugPattern.test(post.slug) || post.slug.length > 80 || filename !== post.slug + '.md' ||
       legacy.has(post.slug) || ['index', 'page'].includes(post.slug))
     fail(name + ' has invalid, reserved, or filename-mismatched slug: ' + post.slug);
@@ -431,7 +437,17 @@ function checkBlogWording(tree, name) {
 
 function renderPostBody(post, options) {
   const body = markdown.render(post.markdown, options);
-  checkBlogWording(parse(body), editorial + '/' + post.slug + '.md 正文');
+  const name = editorial + '/' + post.slug + '.md';
+  const tree = parse(body);
+  checkBlogWording(tree, name + ' 正文');
+  const productLinks = elementList(tree)
+    .filter((node) => node.tagName === 'a')
+    .map((node) => attr(node, 'data-shopee-link'))
+    .filter((key) => key && key !== 'shopee-home');
+  if (post.productLink && !productLinks.includes(post.productLink))
+    fail(name + '：正文缺少 productLink 指定的商品連結 shopee:' + post.productLink);
+  if (post.noProductReason && productLinks.length)
+    fail(name + '：正文已有商品連結，請填寫 productLink。');
   return body;
 }
 
@@ -704,7 +720,7 @@ try {
   checkSourceWording();
   if (command === 'lint-content') {
     for (const post of posts) renderPostBody(post, { preview: true });
-    console.log('Blog wording lint passed.');
+    console.log('Blog wording and product-link lint passed.');
   } else if (command === 'preview') preview(posts, ...args);
   else {
     const data = plan(posts);

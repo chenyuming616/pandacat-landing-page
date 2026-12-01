@@ -1,6 +1,7 @@
 ---
 slug: reduce-cat-litter-tracking
 status: published
+productLink: cat-litter-mat
 publishedAt: '2026-11-25'
 title: 貓砂一直被帶出來？先看砂掉在哪，再移落砂墊
 description: 貓砂都掉在盆邊，還是一路散到走道？不用急著換砂盆，先分兩區觀察，再用家裡原有的墊子試試貓咪真正的落腳點。

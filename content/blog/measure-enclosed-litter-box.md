@@ -1,6 +1,7 @@
 ---
 slug: measure-enclosed-litter-box
 status: published
+productLink: cat-litter-box-102
 publishedAt: "2026-11-24"
 title: "全封閉貓砂盆怎麼量？大貓進得去，不一定轉得了身"
 description: "挑全封閉貓砂盆時，不只看外部尺寸。先量入口、可站立的高度，以及扣掉踏板和通道後，貓咪在裡面實際能用的空間。"
