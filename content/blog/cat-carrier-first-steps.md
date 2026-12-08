@@ -1,5 +1,6 @@
 ---
 slug: cat-carrier-first-steps
+productLink: basket-outside-3
 status: published
 publishedAt: '2026-11-29'
 title: 貓咪看到外出籠就躲？先從籠外放一小塊零食開始

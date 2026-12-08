@@ -1,5 +1,6 @@
 ---
 slug: reduce-cat-litter-tracking
+productLink: cat-litter-mat
 status: published
 publishedAt: '2026-11-25'
 title: 貓砂一直被帶出來？先看砂掉在哪，再移落砂墊

@@ -1,5 +1,6 @@
 ---
 slug: stop-scratcher-sliding
+noProductReason: 本文處理既有抓板的位移，未查得本店可對應的止滑配件。
 status: published
 publishedAt: '2026-11-26'
 title: 貓抓板一直滑怎麼辦？止滑墊怎麼墊、什麼時候該換
