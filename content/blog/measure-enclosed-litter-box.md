@@ -1,5 +1,6 @@
 ---
 slug: measure-enclosed-litter-box
+productLink: cat-litter-box-102
 status: published
 publishedAt: "2026-11-24"
 title: "全封閉貓砂盆怎麼量？大貓進得去，不一定轉得了身"

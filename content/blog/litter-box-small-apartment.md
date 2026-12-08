@@ -1,5 +1,6 @@
 ---
 slug: litter-box-small-apartment
+noProductReason: 本文處理既有砂盆的擺位，無需替換砂盆。
 status: published
 publishedAt: '2026-12-01'
 title: 小套房貓砂盆放哪裡？先找不會被門擋住的安靜牆邊
