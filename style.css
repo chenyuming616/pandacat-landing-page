@@ -1420,6 +1420,10 @@ ol {
     color: #999;
 }
 
+.blog-article--generated {
+    padding-top: calc(56px + 2 * var(--spacing-sm) + var(--spacing-md));
+}
+
 .blog-article--generated .blog-article__meta,
 .blog-article--generated .blog-article__info {
     flex-wrap: wrap;
