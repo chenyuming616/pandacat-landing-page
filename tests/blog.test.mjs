@@ -500,3 +500,15 @@ test('product-link lint requires a decision and the declared rendered product', 
   f.article(draft, 'draft');
   cli(f, 'lint-content');
 });
+
+test('content lint rejects skipped and duplicate article headings and accepts parallel cases', (t) => {
+  const f = fixture(t);
+  f.article(draft, 'draft', { body: '### 已經買了\n\n觀察使用紀錄。' });
+  assert.match(cli(f, 'lint-content', [], false), /小標層級跳級 h1 → h3/u);
+  f.article(draft, 'draft', { body: '## 還沒買\n\n確認入口。\n\n#### 尺寸\n\n量盆內。' });
+  assert.match(cli(f, 'lint-content', [], false), /小標層級跳級 h2 → h4/u);
+  f.article(draft, 'draft', { body: '## 尺寸 A\n\n確認入口。\n\n## 尺寸 Ａ\n\n量盆內。' });
+  assert.match(cli(f, 'lint-content', [], false), /重複小標「尺寸 A」/u);
+  f.article(draft, 'draft', { body: '## 還沒買\n\n確認入口。\n\n### 尺寸\n\n量盆內。\n\n## 已經買了\n\n觀察使用紀錄。' });
+  cli(f, 'lint-content');
+});
