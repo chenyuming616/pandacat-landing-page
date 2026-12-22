@@ -264,6 +264,10 @@ test('new public articles have real consistent HTML, cards and sitemap; legacy p
   assert.match(JSON.stringify(schema), /fixture-published\//);
   assert.match(html, /alt="示意封面"/);
   const list = f.read('blog', 'index.html');
+  const listingPages = [list];
+  for (let page = 2; existsSync(f.path('blog', 'page', String(page), 'index.html')); page += 1) {
+    listingPages.push(f.read('blog', 'page', String(page), 'index.html'));
+  }
   const sitemap = f.read('sitemap.xml');
   assert.ok(list.includes(`href="/blog/${published}/"`));
   assert.ok(sitemap.includes(`<loc>${articleUrl}</loc>`));
@@ -272,7 +276,7 @@ test('new public articles have real consistent HTML, cards and sitemap; legacy p
   assert.ok(!sitemap.includes(draft));
   assert.ok(!existsSync(f.path(...articlePath(draft))));
   for (const legacy of ['choose-cat-litter', 'large-cat-cage-guide']) {
-    assert.ok(list.includes(`${legacy}/`));
+    assert.ok(listingPages.some((page) => page.includes(`${legacy}/`)));
     assert.ok(sitemap.includes(`<loc>${host}/blog/${legacy}/</loc>`));
     assert.ok(existsSync(f.path(...articlePath(legacy))));
     assert.ok(existsSync(f.path('blog', `${legacy}.html`)));
