@@ -435,11 +435,28 @@ function checkBlogWording(tree, name) {
   visit(tree);
 }
 
+function checkBlogHeadings(tree, name) {
+  let previous = 1; // The article template supplies the h1.
+  const sections = new Set();
+  for (const node of elementList(tree)) {
+    if (!/^h[2-6]$/u.test(node.tagName)) continue;
+    const level = Number(node.tagName[1]);
+    const title = textContent(node).normalize('NFKC').replace(/\s+/gu, ' ').trim();
+    if (!title) fail(name + '：內文小標不得空白。');
+    if (level > previous + 1)
+      fail(name + '：小標層級跳級 h' + previous + ' → h' + level + '（' + title + '）。');
+    if (sections.has(title)) fail(name + '：重複小標「' + title + '」。');
+    sections.add(title);
+    previous = level;
+  }
+}
+
 function renderPostBody(post, options) {
   const body = markdown.render(post.markdown, options);
   const name = editorial + '/' + post.slug + '.md';
   const tree = parse(body);
   checkBlogWording(tree, name + ' 正文');
+  checkBlogHeadings(tree, name);
   const productLinks = elementList(tree)
     .filter((node) => node.tagName === 'a')
     .map((node) => attr(node, 'data-shopee-link'))
