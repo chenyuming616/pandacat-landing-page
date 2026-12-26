@@ -269,10 +269,10 @@ test('new public articles have real consistent HTML, cards and sitemap; legacy p
     listingPages.push(f.read('blog', 'page', String(page), 'index.html'));
   }
   const sitemap = f.read('sitemap.xml');
-  assert.ok(list.includes(`href="/blog/${published}/"`));
+  assert.ok(listingPages.some((page) => page.includes(`href="/blog/${published}/"`)));
   assert.ok(sitemap.includes(`<loc>${articleUrl}</loc>`));
   assert.ok(!sitemap.includes(`<loc>${host}/blog/${published}</loc>`));
-  assert.ok(!list.includes(draft));
+  assert.ok(listingPages.every((page) => !page.includes(draft)));
   assert.ok(!sitemap.includes(draft));
   assert.ok(!existsSync(f.path(...articlePath(draft))));
   for (const legacy of ['choose-cat-litter', 'large-cat-cage-guide']) {
